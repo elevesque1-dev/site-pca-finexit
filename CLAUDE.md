@@ -1,6 +1,6 @@
 # site-pca-finexit — microsite du quiz PCA (pca.finexit.ca)
 
-Page statique unique (`index.html`, charte `finexit-brand.css`), servie par le service Render statique `site-pca-finexit` (déploiement automatique depuis `main`). Le quiz (8 questions, réponses 0 à 3, ratio de dépendance pondéré 40/40/20) envoie ses résultats au CRM 9355 : `POST https://offre.9355.ca/pca/lead` (contrat : `crm-9355/docs/facturation/PORTES.md`). Aucun courriel ne part au répondant.
+Page statique unique (`public/index.html`, charte `public/finexit-brand.css`), servie par le service Render statique `site-pca-finexit` (déploiement automatique depuis `main`). **Seul `public/` est publié** (Publish Directory = `public`, réglé le 28 nov.) : les notes du dépôt (`CLAUDE.md`, `DEMANDES.md`, briefs) ne doivent jamais aller dans `public/`. Le quiz (8 questions, réponses 0 à 3, ratio de dépendance pondéré 40/40/20) envoie ses résultats au CRM 9355 : `POST https://offre.9355.ca/pca/lead` (contrat : `crm-9355/docs/facturation/PORTES.md`). Aucun courriel ne part au répondant.
 
 ## Séquence dev — week-end du 20 novembre 2026
 
