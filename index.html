@@ -1423,15 +1423,17 @@
       <div class="score-preview" id="email-score-display">—</div>
       <div class="score-max">ratio de dépendance estimé</div>
       <h2>Ton analyse est prête.</h2>
-      <p>Entre ton courriel pour recevoir ton niveau de risque détaillé, les dimensions à risque et tes prochaines étapes.</p>
+      <p>Entre ton courriel pour voir ton niveau de risque détaillé et tes trois axes de dépendance.</p>
       <div class="email-form">
         <input type="email" class="email-input" id="email-input" placeholder="ton@courriel.com" />
-        <button class="btn-result" onclick="submitEmail()">Voir mon résultat</button>
+        <button class="btn-result" id="btn-email" onclick="submitEmail()">Voir mon résultat</button>
+        <input type="text" id="site-web" name="site_web" tabindex="-1" autocomplete="off" aria-hidden="true" style="position:absolute;left:-9999px;width:1px;height:1px;opacity:0;">
       </div>
-      <p class="email-note" style="margin-top:14px;">Aucun abonnement. Un courriel de suivi, c'est tout.</p>
+      <p id="email-error" role="alert" style="display:none;margin-top:14px;font-size:14px;color:#ED1C24;line-height:1.5;font-family:Inter,sans-serif;"></p>
+      <p class="email-note" style="margin-top:14px;">Aucun abonnement. Aucune revente.</p>
       <button style="margin-top:12px;background:none;border:none;cursor:pointer;color:var(--gray);font-size:12px;text-decoration:underline;padding:0;font-family:Inter,sans-serif;" onclick="toggleEmailWhy()">Pourquoi dois-je donner mon courriel ?</button>
       <div id="email-why-box" style="display:none;margin-top:10px;padding:12px 16px;background:rgba(255,255,255,0.04);border:1px solid var(--line);font-size:12px;color:var(--gray);line-height:1.6;text-align:left;font-family:Inter,sans-serif;">
-        Ton courriel sert à t'envoyer ton résultat. Tu ne seras jamais abonné automatiquement. Aucune revente.
+        Ton courriel nous permet de te joindre au sujet de ton résultat. Tu ne seras jamais abonné automatiquement. Aucune revente.
       </div>
     </div>
   </div>
@@ -1447,7 +1449,7 @@
       <div class="score-hero-block" id="r-hero"></div>
       <div class="rp-section-label">Tes trois axes de dépendance</div>
       <div class="cadran-grid" id="r-cadrans"></div>
-      <p class="rp-mailnote" style="margin-top:28px;font-size:14px;color:var(--gray-strong);line-height:1.6;">Ton rapport détaillé t'a été envoyé par courriel — une analyse approfondie, axe par axe, avec les premières pistes pour réduire ta dépendance.</p>
+      <p class="rp-mailnote" style="margin-top:28px;font-size:14px;color:var(--gray-strong);line-height:1.6;">Ton résultat est enregistré. Si tu veux en discuter, réserve un appel ci-dessous ou écris à el@finexit.ca.</p>
     </div>
     <div class="report-page">
       <div class="rp-header">
@@ -1604,16 +1606,43 @@ function submitEmail() {
     document.getElementById('email-input').focus();
     return;
   }
-  const { ventes, prestation, admin, ratio } = computeAxes();
+  const { ratio } = computeAxes();
   const zone = zoneForRatio(ratio);
-  fetch('https://portail.finexit.ca/api/pca-leads', {
-    method: 'POST', headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ email: emailVal, ratio, zone: zone ? zone.label : 'Inconnu', axes: { ventes, prestation, admin }, source: 'pca.finexit.ca' })
-  }).catch(() => {});
-  document.getElementById('phase-email').classList.remove('active');
-  document.getElementById('phase-email').style.display = 'none';
-  showResult(emailVal);
+  // Contrat du CRM 9355 (crm-9355/docs/facturation/PORTES.md, porte /pca/lead) :
+  // scoreRaw = somme des 8 réponses (0 à 24), scorePct = ratio pondéré, breakdown = une ligne par question (0 à 3).
+  const payload = {
+    email: emailVal,
+    scoreRaw: scores.reduce((t, s) => t + (s || 0), 0),
+    scorePct: ratio,
+    ratio,
+    zone: zone ? zone.label : 'Inconnu',
+    breakdown: questions.map((q, i) => ({ dimension: 'Q' + (i + 1) + ' · ' + q.domain, score: scores[i] || 0 })),
+    source: 'pca.finexit.ca',
+    site_web: document.getElementById('site-web').value
+  };
+  const btn = document.getElementById('btn-email');
+  const err = document.getElementById('email-error');
+  btn.disabled = true; btn.textContent = 'Envoi…'; err.style.display = 'none';
+  fetch(LEAD_URL, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload) })
+    .then(r => r.json().catch(() => ({})).then(j => {
+      if (r.status === 201 && j.ok) return;
+      throw new Error(r.status === 429 ? 'Trop d\'envois depuis ta connexion. Réessaie dans une heure.'
+        : r.status === 400 ? 'Vérifie ton adresse courriel, puis réessaie.'
+        : 'Ton résultat n\'a pas pu être enregistré pour le moment.');
+    }))
+    .then(() => {
+      document.getElementById('phase-email').classList.remove('active');
+      document.getElementById('phase-email').style.display = 'none';
+      showResult(emailVal);
+    })
+    .catch(e => {
+      const msg = (e && e.message && !/fetch|network|load/i.test(e.message)) ? e.message : 'Connexion impossible pour le moment.';
+      err.innerHTML = msg + ' Si le problème persiste, écris à <a href="mailto:el@finexit.ca" style="color:var(--cyan)">el@finexit.ca</a>.';
+      err.style.display = 'block';
+      btn.disabled = false; btn.textContent = 'Voir mon résultat';
+    });
 }
+const LEAD_URL = 'https://offre.9355.ca/pca/lead';
 
 function showResult(email) {
   const { ventes, prestation, admin, ratio } = computeAxes();
